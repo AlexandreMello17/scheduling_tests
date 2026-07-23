@@ -202,6 +202,7 @@
   .service-row { background: #F8F9F5; border:1px solid var(--cborda); border-radius:16px; padding:16px; }
   .service-row .form-row { grid-template-columns:1.3fr 1fr 100px 100px; gap:12px; }
   .service-row .form-group input, .service-row .form-group select { width:100%; }
+  .service-inputs-row { display:flex; gap:8px; margin-bottom:8px; align-items:center; flex-wrap:wrap; }
   .modal-actions { display:flex; justify-content:flex-end; gap:12px; margin-top:28px; }
   .btn-secondary { padding:11px 20px; background:white; color:var(--vm); border:1.5px solid var(--cborda); border-radius:var(--rs); font-family:'Inter',sans-serif; font-size:14px; font-weight:600; cursor:pointer; }
   .btn-secondary:hover { background:var(--cleve); }
@@ -243,7 +244,9 @@
     .main-layout { grid-template-columns:1fr; }
     .sidebar { display:none; }
     .stats-grid { grid-template-columns:repeat(2,1fr); }
-    .content { padding:16px; }
+    .content { padding:16px; overflow-x:hidden; }
+    .agenda-grid { grid-template-columns:1fr; }
+    .prof-column { min-width:0; }
   }
   @media(max-width:600px) {
     .form-row { grid-template-columns:1fr; }
@@ -252,16 +255,21 @@
     .stats-grid { grid-template-columns:1fr 1fr; }
     /* Mobile-specific adjustments for better touch/layout */
     .agenda-grid { grid-template-columns:1fr; }
-    .prof-column { border-radius:12px; }
+    .prof-column { border-radius:12px; min-width:0; }
     .agendamento-card { padding:12px; }
     .ag-actions { position:static; top:auto; right:auto; opacity:1; margin-top:8px; }
     .ag-btn { width:44px; height:44px; border-radius:8px; }
     .ag-btn svg { width:18px; height:18px; }
-    .modal { width:90%; max-width:480px; padding:20px; }
+    .modal-overlay { padding:10px; }
+    .modal { width:100%; max-width:480px; padding:18px; }
     .modal-close { width:36px; height:36px; top:12px; right:12px; }
+    .service-inputs-row { flex-direction:column; align-items:stretch; }
+    .service-inputs-row #f-servico,
+    .service-inputs-row #f-valor { width:100% !important; flex:1 1 100% !important; }
     .service-row .form-row { grid-template-columns:1fr; }
     .service-list { gap:10px; }
     .modal-actions { flex-direction:column-reverse; gap:10px; }
+    .modal-actions button { width:100%; }
   }
 </style>
 </head>
@@ -456,8 +464,8 @@
     <div class="form-group">
       <label>Serviços *</label>
       <div>
-        <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center">
-          <input type="text" id="f-servico" placeholder=" " style="flex:1;padding:10px;border:1px solid var(--cborda);border-radius:12px;font-size:14px" />
+        <div class="service-inputs-row">
+          <input type="text" id="f-servico" placeholder=" " style="flex:1 1 220px;padding:10px;border:1px solid var(--cborda);border-radius:12px;font-size:14px" />
           <input type="text" id="f-valor" placeholder="Valor (R$)" style="width:140px;padding:10px;border:1px solid var(--cborda);border-radius:12px;font-size:14px" />
         </div>
         <div class="service-list" id="service-list" style="display:none"></div>
@@ -826,7 +834,8 @@ window.renderAgenda = function(){
 
   const profsToShow=fp?PROFISSIONAIS.filter(p=>p.id===fp):PROFISSIONAIS;
   const grid=document.getElementById('agenda-grid');
-  grid.style.gridTemplateColumns=`repeat(${profsToShow.length},1fr)`;
+  const isMobile = window.matchMedia('(max-width: 900px)').matches;
+  grid.style.gridTemplateColumns = isMobile ? '1fr' : `repeat(${profsToShow.length}, minmax(0, 1fr))`;
   grid.innerHTML='';
 
   profsToShow.forEach(prof=>{
@@ -1219,18 +1228,9 @@ function serviceRowHTML(data){
 window.removeServiceRow = function(btn){
   const row = btn.closest('.service-row');
   if(!row) return;
-  const svc = (row.querySelector('.f-servico-item')||{}).value||'';
-  const val = (row.querySelector('.f-valor-item')||{}).value||'';
-  const hora = (row.querySelector('.f-hora-item')||{}).value||'';
   row.remove();
   const list = document.getElementById('service-list');
   if(list && list.children.length===0){
-    const compact = document.getElementById('f-servico');
-    const compactValInput = document.getElementById('f-valor');
-    const compactHourInput = document.getElementById('f-hora');
-    if(compact){ compact.style.display='inline-block'; compact.value = svc || '' }
-    if(compactValInput){ compactValInput.style.display='inline-block'; compactValInput.value = val || '' }
-    if(compactHourInput){ compactHourInput.value = hora || compactHourInput.value }
     list.style.display='none';
   }
 }
@@ -1259,21 +1259,32 @@ document.addEventListener('click', function(e){
     const profSel = document.getElementById('f-prof');
     const compactVal = (document.getElementById('f-valor')||{}).value||'';
     const compactHora = (document.getElementById('f-hora')||{}).value||'';
-    if(list && list.children.length===0){
-      const data = { servico: compact?.value||'', profId: profSel?.value||'', valor: compactVal, hora: compactHora };
-      list.insertAdjacentHTML('beforeend', serviceRowHTML(data));
-      const last = list.lastElementChild;
-      if(last && data.profId){ const sel = last.querySelector('.f-prof-item'); if(sel) sel.value = data.profId; }
-      const valIn = last.querySelector('.f-valor-item'); if(valIn && data.valor) valIn.value = data.valor;
-      const horaIn = last.querySelector('.f-hora-item'); if(horaIn && data.hora) horaIn.value = data.hora;
-      list.style.display='flex';
-      if(compact) compact.style.display='none';
-      const compactValInput = document.getElementById('f-valor'); if(compactValInput) compactValInput.style.display='none';
-    } else if(list){
-      list.insertAdjacentHTML('beforeend', serviceRowHTML());
-      list.style.display='flex';
-      if(compact) compact.style.display='none';
-      const compactValInput = document.getElementById('f-valor'); if(compactValInput) compactValInput.style.display='none';
+
+    if(list){
+      const data = {
+        servico: compact?.value || '',
+        profId: profSel?.value || '',
+        valor: compactVal,
+        hora: compactHora
+      };
+
+      if(data.servico || data.valor || data.hora){
+        list.insertAdjacentHTML('beforeend', serviceRowHTML(data));
+        const last = list.lastElementChild;
+        if(last && data.profId){
+          const sel = last.querySelector('.f-prof-item');
+          if(sel) sel.value = data.profId;
+        }
+        const valIn = last?.querySelector('.f-valor-item');
+        if(valIn && data.valor) valIn.value = data.valor;
+        const horaIn = last?.querySelector('.f-hora-item');
+        if(horaIn && data.hora) horaIn.value = data.hora;
+
+        list.style.display='flex';
+        if(compact){ compact.value = ''; }
+        const compactValInput = document.getElementById('f-valor');
+        if(compactValInput){ compactValInput.value = ''; }
+      }
     }
   }
 });
